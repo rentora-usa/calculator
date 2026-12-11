@@ -129,6 +129,20 @@ insert into public.announcements (message, level)
 select 'Krillion drops Monday at 10 AM ET. Favorite games now save on this device.', 'info'
 where not exists (select 1 from public.announcements);
 
+-- ---------- Storage: uploaded game files + thumbnails ----------
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('games', 'games', true, 52428800)
+on conflict (id) do update set public = true;
+
+drop policy if exists "games files read"   on storage.objects;
+drop policy if exists "games files insert" on storage.objects;
+drop policy if exists "games files update" on storage.objects;
+drop policy if exists "games files delete" on storage.objects;
+create policy "games files read"   on storage.objects for select using (bucket_id = 'games');
+create policy "games files insert" on storage.objects for insert to authenticated with check (bucket_id = 'games' and public.is_staff());
+create policy "games files update" on storage.objects for update to authenticated using (bucket_id = 'games' and public.is_staff()) with check (bucket_id = 'games' and public.is_staff());
+create policy "games files delete" on storage.objects for delete to authenticated using (bucket_id = 'games' and public.is_staff());
+
 -- ---------- Make someone staff ----------
 -- 1. Authentication → Users → Add user (email + password, auto-confirm).
 -- 2. Then run:

@@ -57,9 +57,15 @@
           <div><h1>Games</h1><p class="sub" id="gamesSub"></p></div>
           <div class="row">
             <label class="search small"><input id="gq" type="search" placeholder="Filter…" /></label>
-            <button class="btn primary" id="newGame">+ New game</button>
+            <button class="btn subtle" id="newGame">+ New game</button>
+            <button class="btn primary" id="uploadGame">Upload HTML game</button>
+            <input type="file" id="quickFile" accept=".html,.htm,text/html" hidden />
           </div>
         </header>
+        <div class="dropzone" id="dropzone">
+          <strong>Drop an .html game file here</strong>
+          <span>or use “Upload HTML game”. It's stored on the backend and shows up on the site as soon as you save.</span>
+        </div>
         <div class="table-wrap">
           <table class="table">
             <thead><tr><th></th><th>Title</th><th>Category</th><th>Plays</th><th>Status</th><th></th></tr></thead>
@@ -129,8 +135,19 @@
     </div>
     <datalist id="cats"></datalist>
     <label>Description<textarea class="input" id="fDesc" rows="3"></textarea></label>
-    <label>Game URL <span class="muted">(embedded in the player)</span><input class="input" id="fUrl" placeholder="games/my-game.html or https://…" /></label>
-    <label>Thumbnail URL <span class="muted">(optional — auto art if blank)</span><input class="input" id="fThumb" placeholder="https://…" /></label>
+    <div class="filebox">
+      <div class="filebox-head">
+        <span>Game file</span>
+        <label class="btn subtle small">Choose .html…<input type="file" id="fFile" accept=".html,.htm,text/html" hidden /></label>
+        <label class="btn subtle small" title="Optional: images, scripts, sounds the game loads by relative path">+ Extra files<input type="file" id="fAssets" multiple hidden /></label>
+      </div>
+      <div class="filebox-status" id="fFileStatus">No file chosen — or paste a link below.</div>
+    </div>
+    <label>Game URL <span class="muted">(filled automatically when you upload)</span><input class="input" id="fUrl" placeholder="games/my-game.html or https://…" /></label>
+    <div class="row">
+      <label class="grow">Thumbnail URL <span class="muted">(optional — auto art if blank)</span><input class="input" id="fThumb" placeholder="https://…" /></label>
+      <label class="btn subtle small">Upload image<input type="file" id="fThumbFile" accept="image/*" hidden /></label>
+    </div>
     <label class="check"><input type="checkbox" id="fPub" checked /> Published</label>
     <footer>
       <button type="button" class="btn danger" id="fDelete">Delete</button>

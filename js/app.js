@@ -371,6 +371,27 @@
      PLAYER
      ========================================================= */
   let playing = null;
+  // Files uploaded through the staff panel live in Supabase Storage, which serves
+  // .html as plain text. So fetch the HTML and run it via srcdoc, with a <base>
+  // tag so any extra files uploaded next to it (images, scripts) still resolve.
+  const isStored = (u) => /\/storage\/v1\/object\/public\//.test(u || "");
+  let frameLoad = 0;
+  async function loadIntoFrame(url) {
+    const frame = $("#frame"), id = ++frameLoad;
+    frame.removeAttribute("srcdoc");
+    if (!isStored(url)) { frame.src = url; return; }
+    frame.src = "about:blank";
+    try {
+      const res = await fetch(url, { cache: "no-cache" });
+      if (!res.ok) throw new Error(res.status);
+      let html = await res.text();
+      const base = `<base href="${url.split("?")[0].replace(/[^/]*$/, "")}">`;
+      html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + base) : base + html;
+      if (id === frameLoad) frame.srcdoc = html;
+    } catch {
+      if (id === frameLoad) toast("Couldn't load this game. Try again in a moment.");
+    }
+  }
   function play(g) {
     if (isComingSoon(g)) { toast(`${g.title} isn't out yet — check the countdown.`); return; }
     if (!g.url) { toast("This game doesn't have a link yet."); return; }
@@ -378,7 +399,7 @@
     recent = [g.slug, ...recent.filter((s) => s !== g.slug)].slice(0, 12);
     store.set("recent", recent);
     $("#playerTitle").textContent = g.title;
-    $("#frame").src = g.url;
+    loadIntoFrame(g.url);
     $("#player").hidden = false;
     $("#playerFav").classList.toggle("on", favs.has(g.slug));
     document.body.style.overflow = "hidden";
@@ -387,6 +408,8 @@
   function closePlayer() {
     if ($("#player").hidden) return;
     $("#player").hidden = true;
+    frameLoad++;
+    $("#frame").removeAttribute("srcdoc");
     $("#frame").src = "about:blank";
     document.body.style.overflow = "";
     playing = null;

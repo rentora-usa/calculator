@@ -107,15 +107,82 @@
   }
   $("#gq").addEventListener("input", renderGames);
 
+  /* ---------- uploads (Supabase Storage bucket "games") ---------- */
+  const BUCKET = "games";
+  const pending = { html: null, assets: [], thumb: null };
+  const isHtml = (f) => /\.html?$/i.test(f.name) || f.type === "text/html";
+  const titleFromFile = async (f) => {
+    const m = (await f.text()).match(/<title[^>]*>([^<]{1,80})<\/title>/i);
+    const t = m ? m[1].trim() : "";
+    return t || f.name.replace(/\.html?$/i, "").replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  };
+  function setFileStatus() {
+    const s = $("#fFileStatus");
+    if (pending.html) {
+      const extra = pending.assets.length ? ` + ${pending.assets.length} extra file${pending.assets.length > 1 ? "s" : ""}` : "";
+      s.textContent = `Ready to upload: ${pending.html.name} (${Math.ceil(pending.html.size / 1024)} KB)${extra} — uploads when you click Save.`;
+      s.classList.add("ready");
+    } else if (editing && isStoredUrl(editing.url)) {
+      s.textContent = "Using the uploaded file. Choose a new .html to replace it."; s.classList.remove("ready");
+    } else { s.textContent = "No file chosen — or paste a link below."; s.classList.remove("ready"); }
+  }
+  const isStoredUrl = (u) => /\/storage\/v1\/object\/public\/games\//.test(u || "");
+  async function upload(path, file, contentType) {
+    const { error } = await sb.storage.from(BUCKET).upload(path, file, { upsert: true, cacheControl: "60", contentType: contentType || file.type || undefined });
+    if (error) throw new Error(`${file.name}: ${error.message}`);
+    return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl + "?v=" + Date.now();
+  }
+  async function pickHtml(file) {
+    if (!isHtml(file)) return toast("That isn't an .html file.", true);
+    if (!editing && !$("#fTitle").value) {
+      const title = await titleFromFile(file);
+      $("#fTitle").value = title; if (!$("#fSlug").dataset.touched) $("#fSlug").value = slugify(title);
+      updatePreview();
+    }
+    pending.html = file; setFileStatus();
+  }
+
+  $("#uploadGame").onclick = () => $("#quickFile").click();
+  $("#quickFile").addEventListener("change", async (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    openEditor(null); await pickHtml(f);
+  });
+  $("#fFile").addEventListener("change", (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) pickHtml(f); });
+  $("#fAssets").addEventListener("change", (e) => { pending.assets = [...e.target.files]; e.target.value = ""; setFileStatus(); if (!pending.html) toast("Extra files upload together with a new .html file."); });
+  $("#fThumbFile").addEventListener("change", (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    pending.thumb = f;
+    $("#fThumb").value = ""; $("#fThumb").placeholder = `Will upload ${f.name}`;
+    const art = $("#prevArt"); art.classList.remove("gen"); art.style.background = `center/cover no-repeat url("${URL.createObjectURL(f)}")`;
+  });
+
+  // Drag & drop onto the Games page (or onto the open editor)
+  const dz = $("#dropzone");
+  ["dragenter", "dragover"].forEach((ev) => document.addEventListener(ev, (e) => {
+    if (![...(e.dataTransfer?.types || [])].includes("Files")) return;
+    e.preventDefault(); dz.classList.add("over");
+  }));
+  ["dragleave", "drop"].forEach((ev) => document.addEventListener(ev, (e) => { if (ev === "drop" || !e.relatedTarget) dz.classList.remove("over"); }));
+  document.addEventListener("drop", async (e) => {
+    const files = [...(e.dataTransfer?.files || [])]; if (!files.length) return;
+    e.preventDefault();
+    const html = files.find(isHtml); if (!html) return toast("Drop an .html file.", true);
+    if ($("#drawer").hidden) openEditor(null);
+    pending.assets = files.filter((f) => f !== html); await pickHtml(html);
+  });
+
   function openEditor(g) {
     editing = g || null;
+    pending.html = null; pending.assets = []; pending.thumb = null;
+    $("#fThumb").placeholder = "https://…";
+    $("#drawer").classList.remove("busy");
     $("#drawerTitle").textContent = g ? "Edit game" : "New game";
     $("#fTitle").value = g?.title || ""; $("#fSlug").value = g?.slug || "";
     $("#fCat").value = g?.category || ""; $("#fTags").value = (g?.tags || []).join(", ");
     $("#fDesc").value = g?.description || ""; $("#fUrl").value = g?.url || "";
     $("#fThumb").value = g?.thumbnail || ""; $("#fPub").checked = g ? g.published : true;
     $("#fDelete").hidden = !g; $("#fSlug").dataset.touched = g ? "1" : "";
-    updatePreview();
+    updatePreview(); setFileStatus();
     $("#drawer").hidden = false; $("#drawerBg").hidden = false; $("#fTitle").focus();
   }
   function closeEditor() { $("#drawer").hidden = true; $("#drawerBg").hidden = true; }
@@ -135,12 +202,33 @@
       description: $("#fDesc").value.trim(), url: $("#fUrl").value.trim(), thumbnail: $("#fThumb").value.trim(),
       published: $("#fPub").checked
     };
+    if (!row.slug) return toast("Add a slug first.", true);
+    if (pending.html || pending.thumb) {
+      const drawer = $("#drawer"); drawer.classList.add("busy");
+      try {
+        if (pending.html) {
+          toast("Uploading game…");
+          for (const a of pending.assets) await upload(`${row.slug}/${a.name}`, a);
+          row.url = await upload(`${row.slug}/index.html`, pending.html, "text/html");
+        }
+        if (pending.thumb) {
+          const ext = (pending.thumb.name.split(".").pop() || "png").toLowerCase();
+          row.thumbnail = await upload(`${row.slug}/thumb.${ext}`, pending.thumb);
+        }
+      } catch (err) { drawer.classList.remove("busy"); return toast(err.message, true); }
+      drawer.classList.remove("busy");
+    }
+    if (!row.url) toast("Saved without a game file — it'll show “no link yet” until you upload one.");
     const res = editing ? await sb.from("games").update(row).eq("id", editing.id) : await sb.from("games").insert(row);
     if (guard(res, editing ? "Saved" : "Game added")) { closeEditor(); loadGames(); }
   });
   $("#fDelete").addEventListener("click", async () => {
     if (!editing || !confirm(`Delete "${editing.title}"? This can't be undone.`)) return;
-    if (guard(await sb.from("games").delete().eq("id", editing.id), "Deleted")) { closeEditor(); loadGames(); }
+    if (guard(await sb.from("games").delete().eq("id", editing.id), "Deleted")) {
+      const { data: files } = await sb.storage.from(BUCKET).list(editing.slug, { limit: 1000 });
+      if (files?.length) await sb.storage.from(BUCKET).remove(files.map((f) => `${editing.slug}/${f.name}`));
+      closeEditor(); loadGames();
+    }
   });
 
   /* ---------- featured + countdown ---------- */
