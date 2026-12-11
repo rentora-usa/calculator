@@ -24,6 +24,9 @@ A working calculator. Press **=** three times in a row to open the games library
    ```
 4. Sign in at `/admin.html`. Admins can add more staff from the Staff tab.
 
+### Adding games
+In the staff panel's Games tab, click **Upload HTML game** (or drag an `.html` file onto the page), check the title, and Save. The file goes to the Supabase Storage bucket `games/<slug>/index.html`. If the game loads other files by relative path (images, scripts, sounds), add them with **+ Extra files**. Deleting a game also deletes its uploaded files.
+
 Edits made in the dashboard show up on open copies of the site within a second (Supabase Realtime).
 
 ## Countdown
