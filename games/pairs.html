@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pairs</title><link rel="stylesheet" href="game.css">
+<style>
+.board{display:grid;grid-template-columns:repeat(4,minmax(60px,96px));gap:12px;perspective:800px}
+.card{aspect-ratio:1;position:relative;transform-style:preserve-3d;transition:transform .45s cubic-bezier(.2,.8,.2,1);cursor:pointer}
+.card.up,.card.done{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;border-radius:14px;backface-visibility:hidden;display:grid;place-items:center;font-size:34px;border:1px solid rgba(255,255,255,.08)}
+.back{background:linear-gradient(135deg,#1c1a24,#141418)}
+.back::after{content:"";width:18px;height:18px;border-radius:6px;background:conic-gradient(#d9a35b,#9d8cff,#d9a35b);opacity:.6}
+.front{background:#1d1d23;transform:rotateY(180deg)}
+.card.done .front{background:linear-gradient(135deg,rgba(157,140,255,.25),rgba(217,163,91,.2));border-color:rgba(217,163,91,.4)}
+button{background:#ececf1;color:#0b0b0d;border:0;border-radius:10px;padding:8px 16px;font:600 13px Inter,system-ui;cursor:pointer}
+</style></head>
+<body><div class="wrap">
+  <div class="hud"><span>MOVES <b id="moves">0</b></span><span>PAIRS <b id="pairs">0/8</b></span><span>BEST <b id="best">–</b></span></div>
+  <div class="board" id="board"></div>
+  <button id="again">New board</button>
+</div>
+<script>
+const SYM=['◆','●','▲','■','★','✦','☾','♣'],board=document.getElementById('board');
+let open=[],moves=0,found=0,lock=false,best=localStorage.getItem('pairs-best');
+if(best)document.getElementById('best').textContent=best;
+function deal(){board.innerHTML='';open=[];moves=0;found=0;hud();
+ [...SYM,...SYM].sort(()=>Math.random()-.5).forEach(s=>{const d=document.createElement('div');d.className='card';d.dataset.s=s;
+  d.innerHTML=`<div class="face back"></div><div class="face front">${s}</div>`;d.onclick=()=>flip(d);board.append(d)})}
+function hud(){document.getElementById('moves').textContent=moves;document.getElementById('pairs').textContent=found+'/8'}
+function flip(d){if(lock||d.classList.contains('up')||d.classList.contains('done'))return;d.classList.add('up');open.push(d);
+ if(open.length===2){moves++;const[a,b]=open;if(a.dataset.s===b.dataset.s){a.classList.add('done');b.classList.add('done');found++;open=[];
+  if(found===8&&(!best||moves<best)){best=moves;localStorage.setItem('pairs-best',best);document.getElementById('best').textContent=best}}
+  else{lock=true;setTimeout(()=>{a.classList.remove('up');b.classList.remove('up');open=[];lock=false},750)}hud()}}
+document.getElementById('again').onclick=deal;deal();
+</script></body></html>

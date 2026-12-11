@@ -1,0 +1,10 @@
+html,body{margin:0;height:100%;background:#0a0a0c;color:#ececf1;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;user-select:none}
+.wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.hud{display:flex;gap:28px;font-size:13px;color:#a1a1ab;letter-spacing:.04em}
+.hud b{color:#ececf1;font-weight:600;font-variant-numeric:tabular-nums}
+canvas{border-radius:16px;border:1px solid rgba(255,255,255,.08);background:#0f0f13;max-width:96vw;max-height:80vh;touch-action:none}
+.msg{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.msg div{background:rgba(17,17,20,.85);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(10px);padding:18px 26px;border-radius:16px;text-align:center}
+.msg h2{margin:0 0 6px;font-size:22px;letter-spacing:-.02em}
+.msg p{margin:0;color:#a1a1ab;font-size:13px}
+.hint{font-size:12px;color:#6b6b76}

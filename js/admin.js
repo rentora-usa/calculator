@@ -1,0 +1,242 @@
+(() => {
+  "use strict";
+  const $ = (s, r = document) => r.querySelector(s);
+  const CFG = window.ARCADE_CONFIG || {};
+  const ET = "America/New_York";
+
+  if (!CFG.supabaseUrl || !CFG.supabaseAnonKey) { $("#noconfig").hidden = false; return; }
+  const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
+
+  let me = null, role = null, games = [], settings = {}, editing = null;
+
+  /* ---------- utils ---------- */
+  let toastT;
+  const toast = (m, bad) => {
+    const t = $("#toast"); t.textContent = m; t.style.borderColor = bad ? "rgba(255,107,107,.5)" : "";
+    t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2600);
+  };
+  const guard = ({ error }, ok) => { if (error) { toast(error.message, true); return false; } if (ok) toast(ok); return true; };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const slugify = (s) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+  // Eastern-time <-> UTC for <input type="datetime-local">
+  function tzOffsetMs(date) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: ET, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(date).map((x) => [x.type, x.value]));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - date.getTime();
+  }
+  function etLocalToIso(v) {
+    const [d, t] = v.split("T"); const [y, mo, da] = d.split("-").map(Number); const [h, mi] = t.split(":").map(Number);
+    const guess = Date.UTC(y, mo - 1, da, h, mi);
+    let utc = guess - tzOffsetMs(new Date(guess));
+    utc = guess - tzOffsetMs(new Date(utc));
+    return new Date(utc).toISOString();
+  }
+  function isoToEtLocal(iso) {
+    const d = new Date(iso); const shifted = new Date(d.getTime() + tzOffsetMs(d));
+    return shifted.toISOString().slice(0, 16);
+  }
+
+  // same generated art as the public site
+  const PALETTES = [["#2b1f4a","#6b4bd8"],["#1d2d44","#3f8efc"],["#3a1f2b","#e0607e"],["#1f3a2f","#3fbf8a"],["#3d2a14","#d9a35b"],["#142f3a","#35c2d4"],["#2f1f3a","#b25be0"],["#3a2914","#f28c38"]];
+  const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  function paint(node, g) {
+    node.classList.remove("gen"); node.style.background = "";
+    if (g.thumbnail) { node.style.background = `center/cover no-repeat url("${encodeURI(g.thumbnail)}")`; return; }
+    const h = hash(g.slug || g.title || "x"), [a, b] = PALETTES[h % PALETTES.length];
+    node.classList.add("gen"); node.dataset.initial = (g.title || "?").charAt(0).toUpperCase();
+    node.style.setProperty("--g", `linear-gradient(${(h % 180) + 100}deg, ${a}, ${b})`);
+    node.style.setProperty("--x", `${20 + (h % 60)}%`); node.style.setProperty("--y", `${15 + ((h >> 3) % 50)}%`); node.style.setProperty("--a", `${(h >> 5) % 180}deg`);
+  }
+
+  /* ---------- auth ---------- */
+  async function start() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return showLogin();
+    me = session.user;
+    const { data } = await sb.from("staff").select("role").eq("user_id", me.id).maybeSingle();
+    if (!data) { await sb.auth.signOut(); return showLogin("This account isn't on the staff list."); }
+    role = data.role;
+    $("#login").hidden = true; $("#app").hidden = false;
+    $("#who").textContent = `${me.email} · ${role}`;
+    $("#staffTab").hidden = role !== "admin";
+    await Promise.all([loadGames(), loadSettings(), loadAnns()]);
+    if (role === "admin") loadStaff();
+  }
+  function showLogin(err = "") { $("#app").hidden = true; $("#login").hidden = false; $("#loginErr").textContent = err; }
+
+  $("#loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault(); $("#loginErr").textContent = "";
+    const { error } = await sb.auth.signInWithPassword({ email: $("#email").value.trim(), password: $("#password").value });
+    if (error) { $("#loginErr").textContent = error.message; return; }
+    $("#password").value = ""; start();
+  });
+  $("#logout").addEventListener("click", async () => { await sb.auth.signOut(); location.reload(); });
+
+  /* ---------- tabs ---------- */
+  document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === t));
+    document.querySelectorAll(".pane").forEach((p) => (p.hidden = p.dataset.pane !== t.dataset.tab));
+  }));
+
+  /* ---------- games ---------- */
+  async function loadGames() {
+    const { data, error } = await sb.from("games").select("*").order("created_at", { ascending: false });
+    if (error) return toast(error.message, true);
+    games = data; renderGames(); fillGameSelects();
+  }
+  function renderGames() {
+    const q = $("#gq").value.toLowerCase();
+    const body = $("#gameRows"); body.replaceChildren();
+    games.filter((g) => !q || (g.title + g.slug + g.category).toLowerCase().includes(q)).forEach((g) => {
+      const tr = document.createElement("tr");
+      const art = el("div", "mini art"); paint(art, g);
+      const c0 = el("td"); c0.append(art);
+      const c1 = el("td"); c1.append(el("div", "t-title", g.title), el("div", "t-slug", g.slug));
+      if (settings.gotw?.slug === g.slug) c1.firstChild.append(el("span", "pill star", "Game of the week"));
+      const c4 = el("td"); c4.append(el("span", "pill" + (g.published ? "" : " off"), g.published ? "Live" : "Hidden"));
+      const c5 = el("td"); const tog = el("button", "ghost-btn", g.published ? "Hide" : "Publish");
+      tog.onclick = async (e) => { e.stopPropagation(); if (guard(await sb.from("games").update({ published: !g.published }).eq("id", g.id), g.published ? "Hidden" : "Published")) loadGames(); };
+      c5.append(tog);
+      tr.append(c0, c1, el("td", "", g.category), el("td", "", (g.plays || 0).toLocaleString()), c4, c5);
+      tr.onclick = () => openEditor(g);
+      body.append(tr);
+    });
+    $("#gamesSub").textContent = `${games.length} total · ${games.filter((g) => g.published).length} live`;
+    $("#cats").replaceChildren(...[...new Set(games.map((g) => g.category))].map((c) => { const o = el("option"); o.value = c; return o; }));
+  }
+  $("#gq").addEventListener("input", renderGames);
+
+  function openEditor(g) {
+    editing = g || null;
+    $("#drawerTitle").textContent = g ? "Edit game" : "New game";
+    $("#fTitle").value = g?.title || ""; $("#fSlug").value = g?.slug || "";
+    $("#fCat").value = g?.category || ""; $("#fTags").value = (g?.tags || []).join(", ");
+    $("#fDesc").value = g?.description || ""; $("#fUrl").value = g?.url || "";
+    $("#fThumb").value = g?.thumbnail || ""; $("#fPub").checked = g ? g.published : true;
+    $("#fDelete").hidden = !g; $("#fSlug").dataset.touched = g ? "1" : "";
+    updatePreview();
+    $("#drawer").hidden = false; $("#drawerBg").hidden = false; $("#fTitle").focus();
+  }
+  function closeEditor() { $("#drawer").hidden = true; $("#drawerBg").hidden = true; }
+  function updatePreview() { paint($("#prevArt"), { title: $("#fTitle").value, slug: $("#fSlug").value, thumbnail: $("#fThumb").value.trim() }); }
+  $("#newGame").onclick = () => openEditor(null);
+  $("#drawerClose").onclick = closeEditor; $("#fCancel").onclick = closeEditor; $("#drawerBg").onclick = closeEditor;
+  $("#fTitle").addEventListener("input", () => { if (!$("#fSlug").dataset.touched) $("#fSlug").value = slugify($("#fTitle").value); updatePreview(); });
+  $("#fSlug").addEventListener("input", () => { $("#fSlug").dataset.touched = "1"; updatePreview(); });
+  $("#fThumb").addEventListener("input", updatePreview);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#drawer").hidden) closeEditor(); });
+
+  $("#drawer").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const row = {
+      title: $("#fTitle").value.trim(), slug: slugify($("#fSlug").value), category: $("#fCat").value.trim(),
+      tags: $("#fTags").value.split(",").map((t) => t.trim()).filter(Boolean),
+      description: $("#fDesc").value.trim(), url: $("#fUrl").value.trim(), thumbnail: $("#fThumb").value.trim(),
+      published: $("#fPub").checked
+    };
+    const res = editing ? await sb.from("games").update(row).eq("id", editing.id) : await sb.from("games").insert(row);
+    if (guard(res, editing ? "Saved" : "Game added")) { closeEditor(); loadGames(); }
+  });
+  $("#fDelete").addEventListener("click", async () => {
+    if (!editing || !confirm(`Delete "${editing.title}"? This can't be undone.`)) return;
+    if (guard(await sb.from("games").delete().eq("id", editing.id), "Deleted")) { closeEditor(); loadGames(); }
+  });
+
+  /* ---------- featured + countdown ---------- */
+  async function loadSettings() {
+    const { data, error } = await sb.from("settings").select("*");
+    if (error) return toast(error.message, true);
+    settings = Object.fromEntries(data.map((r) => [r.key, r.value]));
+    const d = { ...CFG.dropFallback, ...(settings.drop || {}) };
+    $("#dropTitle").value = d.title; $("#dropAt").value = isoToEtLocal(d.at); $("#dropUrl").value = d.url || "";
+    fillGameSelects(); updateDropHint(); renderGames();
+  }
+  function fillGameSelects() {
+    const opts = (sel, withNone) => {
+      const cur = sel.value; sel.replaceChildren();
+      if (withNone) { const o = el("option", "", "— none —"); o.value = ""; sel.append(o); }
+      games.forEach((g) => { const o = el("option", "", g.title); o.value = g.slug; sel.append(o); });
+      if (cur) sel.value = cur;
+    };
+    opts($("#gotwSel")); opts($("#dropGame"), true);
+    if (settings.gotw?.slug) $("#gotwSel").value = settings.gotw.slug;
+    const d = { ...CFG.dropFallback, ...(settings.drop || {}) };
+    $("#dropGame").value = d.game_slug || "";
+  }
+  function updateDropHint() {
+    const v = $("#dropAt").value; if (!v) return;
+    const iso = etLocalToIso(v), ms = new Date(iso) - Date.now();
+    $("#dropHint").textContent = ms > 0
+      ? `Goes live in ${Math.floor(ms / 864e5)}d ${Math.floor(ms % 864e5 / 36e5)}h ${Math.floor(ms % 36e5 / 6e4)}m (${new Date(iso).toLocaleString()} your time).`
+      : "This time has passed — the site shows it as live.";
+  }
+  $("#dropAt").addEventListener("input", updateDropHint);
+  const saveSetting = (key, value) => sb.from("settings").upsert({ key, value, updated_at: new Date().toISOString() });
+  $("#gotwForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (guard(await saveSetting("gotw", { slug: $("#gotwSel").value }), "Game of the week updated")) loadSettings();
+  });
+  $("#dropForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = $("#dropUrl").value.trim();
+    if (url && !/^https?:\/\//i.test(url)) return toast("Link must start with http:// or https://", true);
+    const value = { title: $("#dropTitle").value.trim(), at: etLocalToIso($("#dropAt").value), url, game_slug: $("#dropGame").value };
+    if (guard(await saveSetting("drop", value), "Countdown saved")) loadSettings();
+  });
+
+  /* ---------- announcements ---------- */
+  async function loadAnns() {
+    const { data, error } = await sb.from("announcements").select("*").order("created_at", { ascending: false });
+    if (error) return toast(error.message, true);
+    const list = $("#annList"); list.replaceChildren();
+    const firstActive = data.find((a) => a.active);
+    data.forEach((a) => {
+      const it = el("div", "item" + (a.active ? "" : " inactive"));
+      const body = el("div", "grow");
+      body.append(el("div", "msg", a.message), el("div", "meta",
+        `${new Date(a.created_at).toLocaleString()} · ${a.level}${a.link ? " · " + a.link : ""}${a === firstActive ? " · showing now" : ""}`));
+      const tog = el("button", "ghost-btn", a.active ? "Deactivate" : "Activate");
+      tog.onclick = async () => { if (guard(await sb.from("announcements").update({ active: !a.active }).eq("id", a.id))) loadAnns(); };
+      const del = el("button", "ghost-btn", "Delete");
+      del.onclick = async () => { if (confirm("Delete this announcement?") && guard(await sb.from("announcements").delete().eq("id", a.id), "Deleted")) loadAnns(); };
+      it.append(body, tog, del); list.append(it);
+    });
+    if (!data.length) list.append(el("p", "hint", "No announcements yet."));
+  }
+  $("#annForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const link = $("#annLink").value.trim();
+    if (link && !/^https?:\/\//i.test(link)) return toast("Link must start with http:// or https://", true);
+    if (guard(await sb.from("announcements").insert({ message: $("#annMsg").value.trim(), link, level: $("#annLevel").value }), "Announcement published")) {
+      $("#annMsg").value = ""; $("#annLink").value = ""; loadAnns();
+    }
+  });
+
+  /* ---------- staff (admins) ---------- */
+  async function loadStaff() {
+    const { data, error } = await sb.from("staff").select("*").order("created_at");
+    if (error) return toast(error.message, true);
+    const list = $("#staffList"); list.replaceChildren();
+    data.forEach((s) => {
+      const it = el("div", "item"); const body = el("div", "grow");
+      body.append(el("div", "msg", s.email || s.user_id), el("div", "meta", s.role));
+      it.append(body);
+      if (s.user_id !== me.id) {
+        const del = el("button", "ghost-btn", "Remove");
+        del.onclick = async () => { if (confirm(`Remove ${s.email} from staff?`) && guard(await sb.from("staff").delete().eq("user_id", s.user_id), "Removed")) loadStaff(); };
+        it.append(del);
+      }
+      list.append(it);
+    });
+  }
+  $("#staffForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const { data, error } = await sb.rpc("add_staff", { staff_email: $("#staffEmail").value.trim(), staff_role: $("#staffRole").value });
+    if (error) return toast(error.message, true);
+    if (data === "no_user") return toast("No account with that email — create it in Supabase → Authentication first.", true);
+    toast("Staff added"); $("#staffEmail").value = ""; loadStaff();
+  });
+
+  start();
+})();

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Drift</title><link rel="stylesheet" href="game.css"></head>
+<body><div class="wrap">
+  <div class="hud"><span>DISTANCE <b id="score">0</b></span><span>BEST <b id="best">0</b></span></div>
+  <canvas id="c" width="560" height="460"></canvas>
+  <div class="hint">Move with mouse / touch or arrow keys · dodge the rocks</div>
+</div>
+<div class="msg" id="msg"><div><h2>Drift</h2><p>Click or press Space to launch</p></div></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),W=c.width,H=c.height,msg=document.getElementById('msg');
+let ship,rocks,stars,score,best=+localStorage.getItem('drift-best')||0,run=false,keys={},t0,target=null;
+document.getElementById('best').textContent=best;
+stars=Array.from({length:90},()=>({x:Math.random()*W,y:Math.random()*H,z:Math.random()*.8+.2}));
+function reset(){ship={x:W/2,y:H-70,vx:0,vy:0};rocks=[];score=0;t0=performance.now()}
+function spawn(){const r=10+Math.random()*24,sp=1.5+Math.random()*2+score/900;
+ rocks.push({x:Math.random()*W,y:-r,r,vx:(Math.random()-.5)*1.4,vy:sp,a:0,va:(Math.random()-.5)*.05,pts:Array.from({length:9},(_,i)=>r*(.75+Math.random()*.3))})}
+function start(){if(!run){reset();run=true;msg.style.display='none'}}
+function end(){run=false;if(score>best){best=score;localStorage.setItem('drift-best',best);document.getElementById('best').textContent=best}
+ msg.innerHTML=`<div><h2>Wrecked</h2><p>Distance ${score} · click to fly again</p></div>`;msg.style.display='grid'}
+function update(){stars.forEach(s=>{s.y+=s.z*(run?2.5:.6);if(s.y>H){s.y=0;s.x=Math.random()*W}});if(!run)return;
+ const ax=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),ay=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);
+ if(target){ship.vx+=(target.x-ship.x)*.012;ship.vy+=(target.y-ship.y)*.012}ship.vx+=ax*.6;ship.vy+=ay*.6;ship.vx*=.86;ship.vy*=.86;
+ ship.x=Math.max(14,Math.min(W-14,ship.x+ship.vx));ship.y=Math.max(14,Math.min(H-14,ship.y+ship.vy));
+ score=Math.floor((performance.now()-t0)/50);document.getElementById('score').textContent=score;
+ if(Math.random()<.035+score/40000)spawn();
+ rocks.forEach(r=>{r.x+=r.vx;r.y+=r.vy;r.a+=r.va;if(Math.hypot(r.x-ship.x,r.y-ship.y)<r.r*.85+9)end()});rocks=rocks.filter(r=>r.y<H+40)}
+function draw(){x.clearRect(0,0,W,H);stars.forEach(s=>{x.fillStyle=`rgba(255,255,255,${s.z*.6})`;x.fillRect(s.x,s.y,s.z*2,s.z*2)});
+ rocks.forEach(r=>{x.save();x.translate(r.x,r.y);x.rotate(r.a);x.beginPath();r.pts.forEach((p,i)=>{const a=i/r.pts.length*Math.PI*2;x[i?'lineTo':'moveTo'](Math.cos(a)*p,Math.sin(a)*p)});x.closePath();
+  x.fillStyle='#24222c';x.fill();x.strokeStyle='rgba(157,140,255,.6)';x.lineWidth=1.5;x.stroke();x.restore()});
+ if(!ship)return;x.save();x.translate(ship.x,ship.y);x.rotate(ship.vx*.05);
+ if(run){x.fillStyle='rgba(217,163,91,.8)';x.shadowColor='#d9a35b';x.shadowBlur=18;x.beginPath();x.moveTo(-5,10);x.lineTo(0,18+Math.random()*8);x.lineTo(5,10);x.fill()}
+ x.shadowBlur=0;x.fillStyle='#ececf1';x.beginPath();x.moveTo(0,-14);x.lineTo(10,12);x.lineTo(0,7);x.lineTo(-10,12);x.closePath();x.fill();x.restore()}
+function loop(){update();draw();requestAnimationFrame(loop)}
+c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect();target={x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}});
+c.addEventListener('pointerleave',()=>target=null);c.addEventListener('pointerdown',start);
+addEventListener('keydown',e=>{if(e.key.startsWith('Arrow'))e.preventDefault(),target=null;keys[e.key]=true;if(e.key===' '){e.preventDefault();start()}});addEventListener('keyup',e=>keys[e.key]=false);
+reset();loop();
+</script></body></html>

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Staff · Arcade</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/admin.css" />
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+
+  <!-- Login -->
+  <main id="login" class="auth" hidden>
+    <form class="auth-card" id="loginForm">
+      <div class="brand"><span class="brand-mark"></span><span class="brand-name">Arcade Staff</span></div>
+      <p class="sub">Sign in to manage games, announcements and the countdown.</p>
+      <label>Email<input type="email" id="email" required autocomplete="username" /></label>
+      <label>Password<input type="password" id="password" required autocomplete="current-password" /></label>
+      <button class="btn primary wide" type="submit">Sign in</button>
+      <p class="err" id="loginErr"></p>
+    </form>
+  </main>
+
+  <main id="noconfig" class="auth" hidden>
+    <div class="auth-card">
+      <div class="brand"><span class="brand-mark"></span><span class="brand-name">Backend not connected</span></div>
+      <p class="sub">Add your Supabase URL and anon key to <code>js/config.js</code>, then reload.</p>
+    </div>
+  </main>
+
+  <!-- Dashboard -->
+  <div id="app" class="admin" hidden>
+    <aside class="side">
+      <div class="brand"><span class="brand-mark"></span><span class="brand-name">Staff</span></div>
+      <nav>
+        <button class="tab on" data-tab="games">Games</button>
+        <button class="tab" data-tab="featured">Featured &amp; countdown</button>
+        <button class="tab" data-tab="announcements">Announcements</button>
+        <button class="tab" data-tab="staff" id="staffTab" hidden>Staff</button>
+      </nav>
+      <div class="side-foot">
+        <a href="./" class="side-link" target="_blank">Open site ↗</a>
+        <span class="who" id="who"></span>
+        <button class="ghost-btn" id="logout">Sign out</button>
+      </div>
+    </aside>
+
+    <section class="content">
+      <!-- GAMES -->
+      <div class="pane" data-pane="games">
+        <header class="pane-head">
+          <div><h1>Games</h1><p class="sub" id="gamesSub"></p></div>
+          <div class="row">
+            <label class="search small"><input id="gq" type="search" placeholder="Filter…" /></label>
+            <button class="btn primary" id="newGame">+ New game</button>
+          </div>
+        </header>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th></th><th>Title</th><th>Category</th><th>Plays</th><th>Status</th><th></th></tr></thead>
+            <tbody id="gameRows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- FEATURED -->
+      <div class="pane" data-pane="featured" hidden>
+        <header class="pane-head"><div><h1>Featured &amp; countdown</h1><p class="sub">Changes go live on the site instantly.</p></div></header>
+        <div class="cards2">
+          <form class="panel" id="gotwForm">
+            <h2>Game of the week</h2>
+            <label>Game<select id="gotwSel" class="input"></select></label>
+            <button class="btn primary" type="submit">Save</button>
+          </form>
+          <form class="panel" id="dropForm">
+            <h2>Countdown drop</h2>
+            <label>Title<input class="input" id="dropTitle" required /></label>
+            <label>Drops at (Eastern Time)<input class="input" type="datetime-local" id="dropAt" required /></label>
+            <label>Link when live <span class="muted">(optional — external URL)</span><input class="input" id="dropUrl" placeholder="https://…" /></label>
+            <label>…or open this game from the library<select id="dropGame" class="input"></select></label>
+            <p class="hint" id="dropHint"></p>
+            <button class="btn primary" type="submit">Save countdown</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- ANNOUNCEMENTS -->
+      <div class="pane" data-pane="announcements" hidden>
+        <header class="pane-head"><div><h1>Announcements</h1><p class="sub">The newest active announcement shows as the banner.</p></div></header>
+        <form class="panel" id="annForm">
+          <label>Message<textarea class="input" id="annMsg" rows="2" required maxlength="240"></textarea></label>
+          <div class="row">
+            <label class="grow">Link <span class="muted">(optional)</span><input class="input" id="annLink" placeholder="https://…" /></label>
+            <label>Style<select class="input" id="annLevel"><option value="info">Info</option><option value="warning">Warning</option></select></label>
+          </div>
+          <button class="btn primary" type="submit">Publish announcement</button>
+        </form>
+        <div class="list" id="annList"></div>
+      </div>
+
+      <!-- STAFF -->
+      <div class="pane" data-pane="staff" hidden>
+        <header class="pane-head"><div><h1>Staff</h1><p class="sub">Create the login under Supabase → Authentication → Users, then add the email here.</p></div></header>
+        <form class="panel row" id="staffForm">
+          <label class="grow">Email<input class="input" type="email" id="staffEmail" required /></label>
+          <label>Role<select class="input" id="staffRole"><option value="editor">Editor</option><option value="admin">Admin</option></select></label>
+          <button class="btn primary" type="submit">Add</button>
+        </form>
+        <div class="list" id="staffList"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Game editor -->
+  <div class="drawer-bg" id="drawerBg" hidden></div>
+  <form class="drawer" id="drawer" hidden>
+    <header><h2 id="drawerTitle">New game</h2><button type="button" class="ghost-btn" id="drawerClose">✕</button></header>
+    <div class="preview"><div class="art" id="prevArt"></div></div>
+    <label>Title<input class="input" id="fTitle" required /></label>
+    <label>Slug <span class="muted">(used in links, a-z 0-9 -)</span><input class="input" id="fSlug" required pattern="[a-z0-9-]+" /></label>
+    <div class="row">
+      <label class="grow">Category<input class="input" id="fCat" list="cats" required /></label>
+      <label class="grow">Tags <span class="muted">(comma separated)</span><input class="input" id="fTags" /></label>
+    </div>
+    <datalist id="cats"></datalist>
+    <label>Description<textarea class="input" id="fDesc" rows="3"></textarea></label>
+    <label>Game URL <span class="muted">(embedded in the player)</span><input class="input" id="fUrl" placeholder="games/my-game.html or https://…" /></label>
+    <label>Thumbnail URL <span class="muted">(optional — auto art if blank)</span><input class="input" id="fThumb" placeholder="https://…" /></label>
+    <label class="check"><input type="checkbox" id="fPub" checked /> Published</label>
+    <footer>
+      <button type="button" class="btn danger" id="fDelete">Delete</button>
+      <span class="grow"></span>
+      <button type="button" class="btn subtle" id="fCancel">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </footer>
+  </form>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

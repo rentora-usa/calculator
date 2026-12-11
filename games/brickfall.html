@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Brickfall</title><link rel="stylesheet" href="game.css"></head>
+<body><div class="wrap">
+  <div class="hud"><span>SCORE <b id="score">0</b></span><span>LIVES <b id="lives">3</b></span><span>LEVEL <b id="lvl">1</b></span></div>
+  <canvas id="c" width="560" height="440"></canvas>
+  <div class="hint">Mouse / touch or ← → to move · Click or Space to launch</div>
+</div>
+<div class="msg" id="msg"><div><h2>Brickfall</h2><p>Click or press Space to launch</p></div></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),W=c.width,H=c.height,msg=document.getElementById('msg');
+const COLORS=['#9d8cff','#b48cff','#e08ccf','#e0a07e','#d9a35b','#7ec8d9'];
+let pad={x:W/2,w:90},ball,bricks,score=0,lives=3,lvl=1,stuck=true,keys={},over=false;
+function build(){bricks=[];const rows=4+Math.min(lvl,3),cols=10,bw=(W-40)/cols;for(let r=0;r<rows;r++)for(let i=0;i<cols;i++)bricks.push({x:20+i*bw+3,y:50+r*24,w:bw-6,h:18,c:COLORS[r%COLORS.length],hp:r<lvl-1?2:1})}
+function resetBall(){stuck=true;ball={x:pad.x,y:H-44,r:7,vx:0,vy:0}}
+function launch(){if(over){score=0;lives=3;lvl=1;over=false;build();hud()}if(stuck){stuck=false;const s=5+lvl*.5,a=-Math.PI/2+(Math.random()-.5)*.8;ball.vx=Math.cos(a)*s;ball.vy=Math.sin(a)*s;msg.style.display='none'}}
+function hud(){score_.textContent=score;lives_.textContent=lives;lvl_.textContent=lvl}
+const score_=document.getElementById('score'),lives_=document.getElementById('lives'),lvl_=document.getElementById('lvl');
+function show(h,p){msg.innerHTML=`<div><h2>${h}</h2><p>${p}</p></div>`;msg.style.display='grid'}
+function update(){if(keys.ArrowLeft)pad.x-=8;if(keys.ArrowRight)pad.x+=8;pad.x=Math.max(pad.w/2,Math.min(W-pad.w/2,pad.x));
+ if(stuck){ball.x=pad.x;ball.y=H-44;return}
+ ball.x+=ball.vx;ball.y+=ball.vy;
+ if(ball.x<ball.r||ball.x>W-ball.r){ball.vx*=-1;ball.x=Math.max(ball.r,Math.min(W-ball.r,ball.x))}
+ if(ball.y<ball.r){ball.vy*=-1;ball.y=ball.r}
+ if(ball.y>H-36-ball.r&&ball.y<H-24&&Math.abs(ball.x-pad.x)<pad.w/2+ball.r&&ball.vy>0){const o=(ball.x-pad.x)/(pad.w/2),s=Math.hypot(ball.vx,ball.vy)*1.01,a=-Math.PI/2+o*1.05;ball.vx=Math.cos(a)*s;ball.vy=Math.sin(a)*s}
+ if(ball.y>H+20){lives--;hud();if(lives<=0){over=true;show('Game over',`Score ${score} · click to play again`)}resetBall();return}
+ for(const b of bricks){if(b.hp<=0)continue;if(ball.x+ball.r>b.x&&ball.x-ball.r<b.x+b.w&&ball.y+ball.r>b.y&&ball.y-ball.r<b.y+b.h){
+  const ox=Math.min(ball.x+ball.r-b.x,b.x+b.w-(ball.x-ball.r)),oy=Math.min(ball.y+ball.r-b.y,b.y+b.h-(ball.y-ball.r));ox<oy?ball.vx*=-1:ball.vy*=-1;
+  b.hp--;score+=10;hud();break}}
+ if(bricks.every(b=>b.hp<=0)){lvl++;hud();build();resetBall();show(`Level ${lvl}`,'Click or Space to launch')}}
+function draw(){x.clearRect(0,0,W,H);
+ for(const b of bricks){if(b.hp<=0)continue;x.fillStyle=b.c;x.globalAlpha=b.hp>1?1:.82;x.beginPath();x.roundRect(b.x,b.y,b.w,b.h,5);x.fill()}x.globalAlpha=1;
+ x.fillStyle='#ececf1';x.beginPath();x.roundRect(pad.x-pad.w/2,H-30,pad.w,10,5);x.fill();
+ x.fillStyle='#d9a35b';x.shadowColor='#d9a35b';x.shadowBlur=16;x.beginPath();x.arc(ball.x,ball.y,ball.r,0,7);x.fill();x.shadowBlur=0}
+function loop(){update();draw();requestAnimationFrame(loop)}
+c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect();pad.x=(e.clientX-r.left)*W/r.width});
+c.addEventListener('pointerdown',launch);
+addEventListener('keydown',e=>{keys[e.key]=true;if(e.key===' '){e.preventDefault();launch()}});addEventListener('keyup',e=>keys[e.key]=false);
+build();resetBall();loop();
+</script></body></html>
