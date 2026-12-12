@@ -303,6 +303,108 @@
     }
   });
 
+  /* ---------- import from GameMonetize catalog ---------- */
+  const FEED = "https://gamemonetize.com/feed.php?format=0&num=100&page=";
+  // Fold the catalog's long tail of categories into a tidy set for the site.
+  const CAT_MAP = { "3D": "Action", Stickman: "Action", Boys: "Action", Soccer: "Sports", Girls: "Casual", Hypercasual: "Casual", Clicker: "Casual", AI: "Casual", Cooking: "Casual", Bejeweled: "Puzzle", "Match 3": "Puzzle" };
+  const imp = { items: [], page: 0, sel: new Set(), busy: false, done: false };
+  const decode = (s) => { const t = document.createElement("textarea"); t.innerHTML = s || ""; return t.value.replace(/\s+/g, " ").trim(); };
+  const gmSlug = (it) => "gm-" + String(it.id).replace(/[^0-9a-z]/gi, "");
+  const haveSlugs = () => new Set(games.map((g) => g.slug));
+
+  async function loadCatalogPage() {
+    if (imp.busy || imp.done) return;
+    imp.busy = true; $("#iMore").disabled = true; $("#iMore").textContent = "Loading…";
+    try {
+      const res = await fetch(FEED + (imp.page + 1), { cache: "no-store" });
+      const text = await res.text();
+      if (!res.ok || !text.trim().startsWith("[")) throw new Error(/1015/.test(text) ? "The catalog is rate-limiting us — wait about a minute, then try again." : `Catalog returned ${res.status}.`);
+      const batch = JSON.parse(text);
+      if (!batch.length) imp.done = true;
+      const seen = new Set(imp.items.map((x) => x.id));
+      batch.forEach((x) => { if (!seen.has(x.id) && x.url) imp.items.push(x); });
+      imp.page++;
+      renderImport();
+    } catch (err) { toast(err.message, true); }
+    imp.busy = false; $("#iMore").disabled = imp.done;
+    $("#iMore").textContent = imp.done ? "That's the whole catalog" : imp.page ? "Load 100 more" : "Load newest 100 games";
+  }
+
+  function shownImports() {
+    const q = $("#iq").value.trim().toLowerCase(), cat = $("#icat").value, have = haveSlugs(), hide = $("#iHideHave").checked;
+    return imp.items.filter((x) => {
+      if (hide && have.has(gmSlug(x))) return false;
+      if (cat && x.category !== cat) return false;
+      return !q || (x.title + " " + x.tags + " " + x.category).toLowerCase().includes(q);
+    });
+  }
+
+  function renderImport() {
+    const cats = [...new Set(imp.items.map((x) => x.category).filter(Boolean))].sort();
+    const sel = $("#icat"), cur = sel.value;
+    sel.replaceChildren(el("option", "", "All categories"), ...cats.map((c) => { const o = el("option", "", c); o.value = c; return o; }));
+    sel.firstChild.value = ""; sel.value = cats.includes(cur) ? cur : "";
+
+    const have = haveSlugs(), list = shownImports(), grid = $("#iGrid");
+    grid.replaceChildren();
+    list.forEach((x) => {
+      const owned = have.has(gmSlug(x));
+      const card = el("div", "icard" + (owned ? " have" : "") + (imp.sel.has(x.id) ? " sel" : ""));
+      const img = el("img"); img.loading = "lazy"; img.alt = ""; img.src = x.thumb;
+      const body = el("div", "ib"); body.append(el("div", "it", decode(x.title)), el("div", "ic", x.category || ""));
+      card.append(img, body, owned ? el("span", "owned", "Added") : el("span", "tick", "✓"));
+      card.title = decode(x.description).slice(0, 300);
+      if (!owned) card.onclick = () => { imp.sel.has(x.id) ? imp.sel.delete(x.id) : imp.sel.add(x.id); card.classList.toggle("sel"); updateImportBtn(); };
+      grid.append(card);
+    });
+    const ownedCount = imp.items.filter((x) => have.has(gmSlug(x))).length;
+    $("#iInfo").textContent = imp.items.length
+      ? `${imp.items.length} loaded · ${list.length} shown · ${ownedCount} already on your site`
+      : "Nothing loaded yet.";
+    updateImportBtn();
+  }
+  function updateImportBtn() {
+    const n = imp.sel.size, b = $("#iImport");
+    b.textContent = `Import ${n} game${n === 1 ? "" : "s"}`; b.disabled = n === 0;
+  }
+
+  $("#iMore").addEventListener("click", loadCatalogPage);
+  $("#iq").addEventListener("input", renderImport);
+  $("#icat").addEventListener("change", renderImport);
+  $("#iHideHave").addEventListener("change", renderImport);
+  $("#iSelAll").addEventListener("click", () => { const have = haveSlugs(); shownImports().forEach((x) => { if (!have.has(gmSlug(x))) imp.sel.add(x.id); }); renderImport(); });
+  $("#iSelNone").addEventListener("click", () => { imp.sel.clear(); renderImport(); });
+  // Load the first page the first time the tab is opened.
+  document.querySelector('.tab[data-tab="import"]').addEventListener("click", () => { if (!imp.page && !imp.busy) loadCatalogPage(); });
+
+  $("#iImport").addEventListener("click", async () => {
+    const picks = imp.items.filter((x) => imp.sel.has(x.id));
+    if (!picks.length) return;
+    const now = Date.now();
+    const rows = picks.map((x, i) => ({
+      slug: gmSlug(x),
+      title: decode(x.title).slice(0, 120),
+      description: decode(x.description).slice(0, 600),
+      category: CAT_MAP[x.category] || x.category || "Arcade",
+      tags: (x.tags || "").split(",").map((t) => t.replace(/ Games$/i, "").trim()).filter(Boolean).slice(0, 8),
+      url: x.url,
+      thumbnail: x.thumb || "",
+      published: true,
+      created_at: new Date(now - i * 1000).toISOString()
+    }));
+    const b = $("#iImport"); b.disabled = true; b.textContent = "Importing…";
+    let added = 0;
+    for (let i = 0; i < rows.length; i += 100) {
+      const { error } = await sb.from("games").upsert(rows.slice(i, i + 100), { onConflict: "slug", ignoreDuplicates: true });
+      if (error) { toast(error.message, true); break; }
+      added += Math.min(100, rows.length - i);
+    }
+    imp.sel.clear();
+    await loadGames();
+    renderImport();
+    if (added) toast(`Added ${added} game${added === 1 ? "" : "s"} — they're live on the site now.`);
+  });
+
   /* ---------- staff (admins) ---------- */
   async function loadStaff() {
     const { data, error } = await sb.from("staff").select("*").order("created_at");

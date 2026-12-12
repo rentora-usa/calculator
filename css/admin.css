@@ -107,6 +107,35 @@ select.input option { background: var(--bg-2); }
 .filebox-status.ready { color: #5be49b; }
 .drawer.busy { pointer-events: none; opacity: .7; }
 
+/* Import */
+.import-bar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 12px 14px; margin-bottom: 16px; border-radius: 14px;
+  background: rgba(17,17,20,.92); backdrop-filter: blur(10px); border: 1px solid var(--line);
+}
+.import-bar .sub { margin: 0; }
+.import-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+.icard {
+  position: relative; border-radius: 14px; overflow: hidden; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel);
+  transition: border-color .2s, transform .2s var(--ease), box-shadow .2s;
+}
+.icard:hover { border-color: var(--line-2); transform: translateY(-2px); }
+.icard.sel { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(217,163,91,.35); }
+.icard.have { opacity: .5; cursor: default; }
+.icard img { display: block; width: 100%; aspect-ratio: 4/3; object-fit: cover; background: #1a1a1f; }
+.icard .ib { padding: 9px 11px 11px; }
+.icard .it { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icard .ic { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+.icard .tick {
+  position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 8px;
+  display: grid; place-items: center; font-size: 13px; font-weight: 700;
+  background: rgba(10,10,12,.6); border: 1px solid rgba(255,255,255,.25); color: transparent;
+}
+.icard.sel .tick { background: var(--accent); border-color: var(--accent); color: #1b1206; }
+.icard .owned { position: absolute; top: 8px; left: 8px; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; background: rgba(10,10,12,.7); color: #5be49b; }
+.import-foot { display: flex; align-items: center; gap: 14px; margin-top: 20px; flex-wrap: wrap; }
+
 @media (max-width: 860px) {
   .admin { grid-template-columns: 1fr; }
   .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); }

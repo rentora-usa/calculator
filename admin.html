@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=3" />
-  <link rel="stylesheet" href="css/admin.css?v=3" />
+  <link rel="stylesheet" href="css/style.css?v=4" />
+  <link rel="stylesheet" href="css/admin.css?v=4" />
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
@@ -39,6 +39,7 @@
       <div class="brand"><span class="brand-mark"></span><span class="brand-name">Staff</span></div>
       <nav>
         <button class="tab on" data-tab="games">Games</button>
+        <button class="tab" data-tab="import">Import games</button>
         <button class="tab" data-tab="featured">Featured &amp; countdown</button>
         <button class="tab" data-tab="announcements">Announcements</button>
         <button class="tab" data-tab="staff" id="staffTab" hidden>Staff</button>
@@ -71,6 +72,33 @@
             <thead><tr><th></th><th>Title</th><th>Category</th><th>Plays</th><th>Status</th><th></th></tr></thead>
             <tbody id="gameRows"></tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- IMPORT -->
+      <div class="pane" data-pane="import" hidden>
+        <header class="pane-head">
+          <div>
+            <h1>Import games</h1>
+            <p class="sub">Licensed HTML5 games from the GameMonetize publisher catalog. Developers distribute these for websites to embed; games show their own ads.</p>
+          </div>
+          <div class="row">
+            <label class="search small"><input id="iq" type="search" placeholder="Filter loaded games…" /></label>
+            <select class="input" id="icat" style="width:auto"><option value="">All categories</option></select>
+          </div>
+        </header>
+        <div class="import-bar">
+          <span id="iInfo" class="sub">Nothing loaded yet.</span>
+          <span class="grow"></span>
+          <label class="check"><input type="checkbox" id="iHideHave" checked /> Hide games I already have</label>
+          <button class="btn subtle small" id="iSelAll">Select all shown</button>
+          <button class="btn subtle small" id="iSelNone">Clear</button>
+          <button class="btn primary" id="iImport" disabled>Import 0 games</button>
+        </div>
+        <div class="import-grid" id="iGrid"></div>
+        <div class="import-foot">
+          <button class="btn subtle" id="iMore">Load newest 100 games</button>
+          <span class="hint">Loads 100 at a time — the catalog rate-limits rapid requests, so give it a few seconds between clicks.</span>
         </div>
       </div>
 
@@ -161,7 +189,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=3"></script>
-  <script src="js/admin.js?v=3"></script>
+  <script src="js/config.js?v=4"></script>
+  <script src="js/admin.js?v=4"></script>
 </body>
 </html>
