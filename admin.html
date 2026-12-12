@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=4" />
-  <link rel="stylesheet" href="css/admin.css?v=4" />
+  <link rel="stylesheet" href="css/style.css?v=5" />
+  <link rel="stylesheet" href="css/admin.css?v=5" />
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
@@ -78,15 +78,46 @@
       <!-- IMPORT -->
       <div class="pane" data-pane="import" hidden>
         <header class="pane-head">
-          <div>
-            <h1>Import games</h1>
-            <p class="sub">Licensed HTML5 games from the GameMonetize publisher catalog. Developers distribute these for websites to embed; games show their own ads.</p>
+          <div><h1>Import games</h1></div>
+          <div class="segs" role="tablist">
+            <button class="segbtn on" data-src="gm">GameMonetize catalog</button>
+            <button class="segbtn" data-src="gh">GitHub repo</button>
           </div>
+        </header>
+
+        <!-- GitHub repo source -->
+        <div id="srcGh" hidden>
+          <form class="panel" id="ghForm">
+            <div class="row">
+              <label class="grow">Repository <span class="muted">(owner/repo or a github.com link — a folder link works too)</span>
+                <input class="input" id="ghRepo" placeholder="owner/repo" required autocomplete="off" spellcheck="false" />
+              </label>
+              <button class="btn primary" type="submit" id="ghLoad">Load games</button>
+            </div>
+            <p class="hint" id="ghMeta">Every .html file in the repo becomes a game you can pick. A folder with an index.html counts as one game. Names come from each file's title, and you can rename before importing.</p>
+          </form>
+          <div class="import-bar" id="ghBar" hidden>
+            <span id="ghInfo" class="sub"></span>
+            <span class="grow"></span>
+            <label class="search small"><input id="ghq" type="search" placeholder="Filter…" /></label>
+            <label class="check"><input type="checkbox" id="ghHideBad" checked /> Hide files that won't load</label>
+            <button class="btn subtle small" id="ghSelAll">Select all shown</button>
+            <button class="btn subtle small" id="ghSelNone">Clear</button>
+            <select class="input" id="ghCat" style="width:auto" title="Category for imported games"></select>
+            <button class="btn primary" id="ghImport" disabled>Import 0 games</button>
+          </div>
+          <div class="list" id="ghList"></div>
+        </div>
+
+        <!-- GameMonetize source -->
+        <div id="srcGm">
+        <div class="row" style="justify-content:space-between;margin-bottom:14px">
+          <p class="sub" style="margin:0">Licensed HTML5 games from the GameMonetize publisher catalog. Developers distribute these for websites to embed; games show their own ads.</p>
           <div class="row">
             <label class="search small"><input id="iq" type="search" placeholder="Filter loaded games…" /></label>
             <select class="input" id="icat" style="width:auto"><option value="">All categories</option></select>
           </div>
-        </header>
+        </div>
         <div class="import-bar">
           <span id="iInfo" class="sub">Nothing loaded yet.</span>
           <span class="grow"></span>
@@ -99,6 +130,7 @@
         <div class="import-foot">
           <button class="btn subtle" id="iMore">Load newest 100 games</button>
           <span class="hint">Loads 100 at a time — the catalog rate-limits rapid requests, so give it a few seconds between clicks.</span>
+        </div>
         </div>
       </div>
 
@@ -189,7 +221,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=4"></script>
-  <script src="js/admin.js?v=4"></script>
+  <script src="js/config.js?v=5"></script>
+  <script src="js/admin.js?v=5"></script>
 </body>
 </html>

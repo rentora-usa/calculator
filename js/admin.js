@@ -405,6 +405,174 @@
     if (added) toast(`Added ${added} game${added === 1 ? "" : "s"} — they're live on the site now.`);
   });
 
+  /* ---------- import from any GitHub repo ---------- */
+  // Files are served through jsDelivr (it serves scripts/styles with the right
+  // types; GitHub's raw host doesn't). The player fetches the .html and runs it.
+  document.querySelectorAll(".segbtn").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".segbtn").forEach((x) => x.classList.toggle("on", x === b));
+    $("#srcGm").hidden = b.dataset.src !== "gm"; $("#srcGh").hidden = b.dataset.src !== "gh";
+  }));
+
+  const gh = { owner: "", repo: "", ref: "", items: [], sel: new Set(), blocked: false, run: 0 };
+  const SKIP_DIR = /(^|\/)(node_modules|\.github|\.vscode|docs?|test|tests|examples?|vendor|dist\/assets)(\/|$)/i;
+
+  function parseRepo(s) {
+    s = s.trim().replace(/\.git$/, "").replace(/\/+$/, "");
+    const m = s.match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s]+)\/([^/\s]+)(?:\/tree\/([^/\s]+)(?:\/(.+))?)?$/i) || s.match(/^([\w.-]+)\/([\w.-]+)$/);
+    return m ? { owner: m[1], repo: m[2], ref: m[3] || "", path: m[4] ? decodeURIComponent(m[4]) : "" } : null;
+  }
+  const cdnUrl = (p) => `https://cdn.jsdelivr.net/gh/${gh.owner}/${gh.repo}@${gh.ref}/${p.split("/").map(encodeURIComponent).join("/")}`;
+  const prettify = (s) => s.replace(/\.html?$/i, "").replace(/[-_ ]?fix\d*$/i, "").replace(/[-_.]+/g, " ").replace(/\s+/g, " ").trim().replace(/\b\w/g, (c) => c.toUpperCase());
+  const ghSlug = (p) => {
+    let s = slugify(`gh-${gh.owner}-${gh.repo}-${p.replace(/\/index\.html?$/i, "").replace(/\.html?$/i, "")}`);
+    if (s.length > 90) s = s.slice(0, 80).replace(/-+$/, "") + "-" + hash(s).toString(36);
+    return s;
+  };
+  const JUNK_TITLE = /^(index|untitled|document|game|home|loading|html5? game|unity web ?player.*|\s*)$/i;
+  function nameFromHtml(html, path) {
+    const clean = (t) => decode(t).replace(/\s*[|\-–—]\s*(play|unblocked|online|free|game).*$/i, "").trim();
+    const tries = [
+      html.match(/<title[^>]*>([^<]{1,100})<\/title>/i)?.[1],
+      html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']{1,100})/i)?.[1],
+      html.match(/document\.title\s*=\s*["'`]([^"'`]{1,80})["'`]/)?.[1],
+      html.match(/<h1[^>]*>([^<]{1,80})<\/h1>/i)?.[1]
+    ];
+    for (const t of tries) if (t && !JUNK_TITLE.test(clean(t))) return clean(t);
+    // Loader pages often point <base href> at a folder named after the game.
+    const base = html.match(/<base[^>]+href=["']([^"']+)["']/i)?.[1];
+    const seg = base && base.replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop();
+    if (seg && !/^(html|games?|assets|files|src|public|main|master|[0-9a-f]{20,}|.*@.*)$/i.test(seg)) return prettify(seg);
+    const parts = path.split("/"), file = parts.pop();
+    return prettify(/^index\.html?$/i.test(file) && parts.length ? parts.pop() : file);
+  }
+  function imageFromHtml(html, fileUrl) {
+    const og = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)/i)?.[1];
+    if (!og) return "";
+    try { return new URL(og, html.match(/<base[^>]+href=["']([^"']+)["']/i)?.[1] || fileUrl).href; } catch { return ""; }
+  }
+
+  async function ghApi(path) {
+    const res = await fetch("https://api.github.com/" + path, { headers: { Accept: "application/vnd.github+json" } });
+    if (res.status === 404) throw new Error("Repo not found — check the name, and that it's public.");
+    if (res.status === 403 || res.status === 429) throw new Error("GitHub's hourly limit for this network is used up. Try again later.");
+    if (!res.ok) throw new Error(`GitHub returned ${res.status}.`);
+    return res.json();
+  }
+
+  $("#ghForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const p = parseRepo($("#ghRepo").value);
+    if (!p) return toast("Enter it as owner/repo or paste the GitHub link.", true);
+    const run = ++gh.run;
+    $("#ghLoad").disabled = true; $("#ghLoad").textContent = "Loading…";
+    $("#ghList").replaceChildren(); $("#ghBar").hidden = true; gh.sel.clear();
+    try {
+      const info = await ghApi(`repos/${p.owner}/${p.repo}`);
+      Object.assign(gh, { owner: info.owner.login, repo: info.name, ref: p.ref || info.default_branch, blocked: false });
+      const tree = await ghApi(`repos/${gh.owner}/${gh.repo}/git/trees/${encodeURIComponent(gh.ref)}?recursive=1`);
+      const prefix = p.path ? p.path.replace(/\/+$/, "") + "/" : "";
+      const html = tree.tree.filter((t) => t.type === "blob" && /\.html?$/i.test(t.path) && t.path.startsWith(prefix) && !SKIP_DIR.test(t.path.slice(prefix.length)));
+      // A folder with an index.html is one game; other pages inside it are part of that game.
+      const gameDirs = new Set(html.filter((t) => /(^|\/)index\.html?$/i.test(t.path) && t.path.includes("/")).map((t) => t.path.replace(/\/[^/]+$/, "")));
+      const inGameDir = (path) => [...gameDirs].some((d) => path.startsWith(d + "/") && !/(^|\/)index\.html?$/i.test(path.slice(d.length + 1)));
+      const files = html.filter((t) => !inGameDir(t.path)).map((t) => t.path);
+      if (run !== gh.run) return;
+      const have = haveSlugs();
+      gh.items = files.map((path) => ({ path, slug: ghSlug(path), name: prettify(path.split("/").pop()), state: have.has(ghSlug(path)) ? "have" : "wait", thumb: "" }));
+      const lic = info.license?.spdx_id && info.license.spdx_id !== "NOASSERTION" ? info.license.spdx_id : "none listed";
+      $("#ghMeta").textContent = `${gh.owner}/${gh.repo} @ ${gh.ref} · ${files.length} game file${files.length === 1 ? "" : "s"} found · license: ${lic}${tree.truncated ? " · repo is very large, some files may be missing" : ""}`;
+      fillGhCats(); $("#ghBar").hidden = !files.length; renderGh();
+      if (!files.length) return toast("No .html files found there.", true);
+      await checkGhFiles(run);
+    } catch (err) { if (run === gh.run) toast(err.message, true); }
+    if (run === gh.run) { $("#ghLoad").disabled = false; $("#ghLoad").textContent = "Load games"; }
+  });
+
+  // Fetch each file through jsDelivr: proves it loads and gives us its real name.
+  async function checkGhFiles(run) {
+    const queue = gh.items.filter((x) => x.state === "wait" || x.state === "have");
+    let i = 0, done = 0, lastPaint = 0;
+    const worker = async () => {
+      while (i < queue.length && run === gh.run && !gh.blocked) {
+        const it = queue[i++];
+        try {
+          const res = await fetch(cdnUrl(it.path));
+          const text = await res.text();
+          if (res.status === 403 && /blocked/i.test(text)) { gh.blocked = true; break; }
+          if (!res.ok) { it.state = "bad"; it.why = `HTTP ${res.status}`; }
+          else if (text.length < 120 || !/<(script|canvas|iframe|body|html|div)/i.test(text)) { it.state = it.state === "have" ? "have" : "bad"; it.why = "empty or not a game page"; }
+          else {
+            it.name = nameFromHtml(text, it.path); it.thumb = imageFromHtml(text, cdnUrl(it.path));
+            if (it.state !== "have") it.state = "ok";
+          }
+        } catch { it.state = "bad"; it.why = "couldn't download"; }
+        done++;
+        if (Date.now() - lastPaint > 400) { lastPaint = Date.now(); renderGh(`Checking files… ${done}/${queue.length}`); }
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    if (run !== gh.run) return;
+    if (gh.blocked) gh.items.forEach((x) => { if (x.state !== "have") { x.state = "bad"; x.why = "blocked by jsDelivr"; } });
+    renderGh();
+  }
+
+  function fillGhCats() {
+    const cats = [...new Set(["Arcade", "Action", "Puzzle", "Casual", "Sports", "Racing", "Shooting", ...games.map((g) => g.category).filter(Boolean)])].sort();
+    $("#ghCat").replaceChildren(...cats.map((c) => { const o = el("option", "", c); o.value = c; return o; }));
+    $("#ghCat").value = "Arcade";
+  }
+  const ghShown = () => {
+    const q = $("#ghq").value.trim().toLowerCase(), hideBad = $("#ghHideBad").checked;
+    return gh.items.filter((x) => (!hideBad || x.state !== "bad") && (!q || (x.name + " " + x.path).toLowerCase().includes(q)));
+  };
+  function renderGh(progress) {
+    const list = $("#ghList"), shown = ghShown();
+    list.replaceChildren();
+    if (gh.blocked) list.append(el("div", "warnbox", `jsDelivr (the free CDN games from GitHub are served through) refuses to serve ${gh.owner}/${gh.repo}, so none of its games would load. This usually means the repo was reported to jsDelivr; it can't be imported.`));
+    shown.slice(0, 600).forEach((x) => {
+      const row = el("div", "ghrow" + (gh.sel.has(x.path) ? " sel" : "") + (x.state === "bad" ? " bad" : x.state === "have" ? " have" : ""));
+      const cb = el("input"); cb.type = "checkbox"; cb.checked = gh.sel.has(x.path); cb.disabled = x.state !== "ok";
+      cb.onchange = () => { cb.checked ? gh.sel.add(x.path) : gh.sel.delete(x.path); row.classList.toggle("sel", cb.checked); updGhBtn(); };
+      const name = el("input", "input name"); name.value = x.name; name.oninput = () => { x.name = name.value; };
+      const label = { ok: "Works", wait: "Checking…", bad: x.why || "Won't load", have: "Already added" }[x.state];
+      row.append(cb, name, el("div", "path", x.path), el("span", "state " + x.state, label));
+      list.append(row);
+    });
+    if (shown.length > 600) list.append(el("p", "hint", `Showing 600 of ${shown.length} — use the filter to find more.`));
+    const c = (s) => gh.items.filter((x) => x.state === s).length;
+    $("#ghInfo").textContent = progress || `${c("ok")} working · ${c("bad")} won't load · ${c("have")} already added`;
+    updGhBtn();
+  }
+  function updGhBtn() { const n = gh.sel.size, b = $("#ghImport"); b.textContent = `Import ${n} game${n === 1 ? "" : "s"}`; b.disabled = !n; }
+  $("#ghq").addEventListener("input", () => renderGh());
+  $("#ghHideBad").addEventListener("change", () => renderGh());
+  $("#ghSelNone").addEventListener("click", () => { gh.sel.clear(); renderGh(); });
+  // Select all working files, skipping repeats of the same game name (e.g. "-fix" copies).
+  $("#ghSelAll").addEventListener("click", () => {
+    const names = new Set(gh.items.filter((x) => gh.sel.has(x.path)).map((x) => x.name.toLowerCase()));
+    ghShown().forEach((x) => { const k = x.name.toLowerCase(); if (x.state === "ok" && !names.has(k)) { gh.sel.add(x.path); names.add(k); } });
+    renderGh();
+  });
+  $("#ghImport").addEventListener("click", async () => {
+    const picks = gh.items.filter((x) => gh.sel.has(x.path) && x.state === "ok");
+    const now = Date.now(), cat = $("#ghCat").value;
+    const rows = picks.map((x, i) => ({
+      slug: x.slug, title: (x.name || prettify(x.path)).slice(0, 120), description: "",
+      category: cat, tags: [`${gh.owner}/${gh.repo}`], url: cdnUrl(x.path), thumbnail: x.thumb || "",
+      published: true, created_at: new Date(now - i * 1000).toISOString()
+    }));
+    const b = $("#ghImport"); b.disabled = true; b.textContent = "Importing…";
+    let added = 0;
+    for (let i = 0; i < rows.length; i += 100) {
+      const { error } = await sb.from("games").upsert(rows.slice(i, i + 100), { onConflict: "slug", ignoreDuplicates: true });
+      if (error) { toast(error.message, true); break; }
+      added += Math.min(100, rows.length - i);
+    }
+    picks.forEach((x) => { if (added) x.state = "have"; });
+    gh.sel.clear(); await loadGames(); renderGh();
+    if (added) toast(`Added ${added} game${added === 1 ? "" : "s"} — they're live on the site now.`);
+  });
+
   /* ---------- staff (admins) ---------- */
   async function loadStaff() {
     const { data, error } = await sb.from("staff").select("*").order("created_at");

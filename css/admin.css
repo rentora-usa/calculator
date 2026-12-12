@@ -134,6 +134,21 @@ select.input option { background: var(--bg-2); }
 }
 .icard.sel .tick { background: var(--accent); border-color: var(--accent); color: #1b1206; }
 .icard .owned { position: absolute; top: 8px; left: 8px; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 7px; border-radius: 6px; background: rgba(10,10,12,.7); color: #5be49b; }
+.segs { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+.segbtn { border: 0; background: none; color: var(--text-2); font-size: 13px; font-weight: 500; padding: 8px 14px; border-radius: 9px; }
+.segbtn.on { background: var(--panel-2); color: var(--text); box-shadow: 0 1px 0 rgba(255,255,255,.05) inset; }
+.ghrow { display: grid; grid-template-columns: 22px 1fr minmax(0, 1.1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }
+.ghrow.sel { border-color: var(--accent); background: var(--accent-soft); }
+.ghrow.bad, .ghrow.have { opacity: .5; }
+.ghrow input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
+.ghrow .name { padding: 7px 10px; font-size: 14px; font-weight: 600; }
+.ghrow .path { font-family: var(--mono); font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ghrow .state { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.state.ok { background: rgba(91,228,155,.1); color: #5be49b; }
+.state.wait { background: var(--panel-2); color: var(--text-3); }
+.state.bad { background: rgba(255,107,107,.1); color: var(--danger); }
+.state.have { background: var(--panel-2); color: var(--text-2); }
+.warnbox { padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255,107,107,.3); background: rgba(255,107,107,.08); color: #ffb3b3; font-size: 13px; margin-bottom: 14px; }
 .import-foot { display: flex; align-items: center; gap: 14px; margin-top: 20px; flex-wrap: wrap; }
 
 @media (max-width: 860px) {

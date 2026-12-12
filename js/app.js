@@ -376,7 +376,17 @@
   // doesn't set its own <base href> (many loader pages point theirs at a CDN),
   // add one so extra files uploaded next to it still resolve. Only the FIRST
   // <base> on a page counts, so never put ours in front of the game's own.
-  const isStored = (u) => /\/storage\/v1\/object\/public\//.test(u || "");
+  // Same for .html pages imported from GitHub repos (jsDelivr and raw GitHub both
+  // serve .html as plain text).
+  const isStored = (u) => /\/storage\/v1\/object\/public\//.test(u || "")
+    || /^https:\/\/(cdn\.jsdelivr\.net\/gh\/|raw\.githubusercontent\.com\/)[^?#]+\.html?([?#]|$)/i.test(u || "");
+  // Relative files must come from a host that serves scripts with the right type:
+  // map raw.githubusercontent.com folders onto the equivalent jsDelivr folder.
+  const baseFor = (url) => {
+    const dir = url.split(/[?#]/)[0].replace(/[^/]*$/, "");
+    const m = dir.match(/^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.*)$/);
+    return m ? `https://cdn.jsdelivr.net/gh/${m[1]}/${m[2]}@${m[3]}/${m[4]}` : dir;
+  };
   let frameLoad = 0, lastHtml = null;
   async function loadIntoFrame(url) {
     const frame = $("#frame"), id = ++frameLoad;
@@ -388,7 +398,7 @@
       if (!res.ok) throw new Error(res.status);
       let html = await res.text();
       if (!/<base\s[^>]*href/i.test(html)) {
-        const base = `<base href="${url.split("?")[0].replace(/[^/]*$/, "")}">`;
+        const base = `<base href="${baseFor(url)}">`;
         html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + base) : base + html;
       }
       if (id === frameLoad) { lastHtml = html; frame.srcdoc = html; }
