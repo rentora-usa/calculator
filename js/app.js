@@ -230,7 +230,7 @@
 
   const dropInfo = () => ({ ...CFG.dropFallback, ...(state.drop || {}) });
   const isDropped = () => Date.now() >= new Date(dropInfo().at).getTime();
-  const isComingSoon = (g) => !g.url && g.slug === dropInfo().game_slug && !isDropped();
+  const isComingSoon = (g) => g.slug === dropInfo().game_slug && !isDropped();
 
   function renderAll() {
     renderBanner(); renderGotw(); renderChips(); renderGrid(); renderRecent(); tick();
@@ -372,38 +372,55 @@
      ========================================================= */
   let playing = null;
   // Files uploaded through the staff panel live in Supabase Storage, which serves
-  // .html as plain text. So fetch the HTML and run it via srcdoc, with a <base>
-  // tag so any extra files uploaded next to it (images, scripts) still resolve.
+  // .html as plain text. So fetch the HTML and run it via srcdoc. If the file
+  // doesn't set its own <base href> (many loader pages point theirs at a CDN),
+  // add one so extra files uploaded next to it still resolve. Only the FIRST
+  // <base> on a page counts, so never put ours in front of the game's own.
   const isStored = (u) => /\/storage\/v1\/object\/public\//.test(u || "");
-  let frameLoad = 0;
+  let frameLoad = 0, lastHtml = null;
   async function loadIntoFrame(url) {
     const frame = $("#frame"), id = ++frameLoad;
-    frame.removeAttribute("srcdoc");
+    frame.removeAttribute("srcdoc"); lastHtml = null;
     if (!isStored(url)) { frame.src = url; return; }
     frame.src = "about:blank";
     try {
       const res = await fetch(url, { cache: "no-cache" });
       if (!res.ok) throw new Error(res.status);
       let html = await res.text();
-      const base = `<base href="${url.split("?")[0].replace(/[^/]*$/, "")}">`;
-      html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + base) : base + html;
-      if (id === frameLoad) frame.srcdoc = html;
+      if (!/<base\s[^>]*href/i.test(html)) {
+        const base = `<base href="${url.split("?")[0].replace(/[^/]*$/, "")}">`;
+        html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + base) : base + html;
+      }
+      if (id === frameLoad) { lastHtml = html; frame.srcdoc = html; }
     } catch {
       if (id === frameLoad) toast("Couldn't load this game. Try again in a moment.");
     }
   }
+  // Open the current game outside the player (for sites that refuse to be embedded).
+  function openInNewTab(g) {
+    if (isStored(g.url)) {
+      const go = (html) => window.open(URL.createObjectURL(new Blob([html], { type: "text/html" })), "_blank");
+      if (lastHtml && playing === g) return go(lastHtml);
+      return fetch(g.url, { cache: "no-cache" }).then((r) => r.text()).then(go, () => toast("Couldn't open this game."));
+    }
+    window.open(g.url, "_blank", "noopener");
+  }
+  function trackPlay(g) {
+    recent = [g.slug, ...recent.filter((s) => s !== g.slug)].slice(0, 12);
+    store.set("recent", recent);
+    if (sb && state.source === "live") sb.rpc("increment_plays", { game_slug: g.slug }).then(() => {}, () => {});
+  }
   function play(g) {
     if (isComingSoon(g)) { toast(`${g.title} isn't out yet — check the countdown.`); return; }
     if (!g.url) { toast("This game doesn't have a link yet."); return; }
+    trackPlay(g);
+    if (g.new_tab) { openInNewTab(g); renderRecent(); return; }
     playing = g;
-    recent = [g.slug, ...recent.filter((s) => s !== g.slug)].slice(0, 12);
-    store.set("recent", recent);
     $("#playerTitle").textContent = g.title;
     loadIntoFrame(g.url);
     $("#player").hidden = false;
     $("#playerFav").classList.toggle("on", favs.has(g.slug));
     document.body.style.overflow = "hidden";
-    if (sb && state.source === "live") sb.rpc("increment_plays", { game_slug: g.slug }).then(() => {}, () => {});
   }
   function closePlayer() {
     if ($("#player").hidden) return;
@@ -418,6 +435,7 @@
   $("#playerBack").addEventListener("click", closePlayer);
   $("#playerFav").addEventListener("click", (e) => { if (playing) { toggleFav(playing.slug); e.currentTarget.classList.toggle("on", favs.has(playing.slug)); renderGrid(); renderGotw(); } });
   $("#playerFull").addEventListener("click", () => $("#frame").requestFullscreen?.());
+  $("#playerTab").addEventListener("click", () => { if (playing) openInNewTab(playing); });
 
   /* =========================================================
      COUNTDOWN — "Krillion" drop

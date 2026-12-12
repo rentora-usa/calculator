@@ -181,6 +181,7 @@
     $("#fCat").value = g?.category || ""; $("#fTags").value = (g?.tags || []).join(", ");
     $("#fDesc").value = g?.description || ""; $("#fUrl").value = g?.url || "";
     $("#fThumb").value = g?.thumbnail || ""; $("#fPub").checked = g ? g.published : true;
+    $("#fNewTab").checked = !!g?.new_tab;
     $("#fDelete").hidden = !g; $("#fSlug").dataset.touched = g ? "1" : "";
     updatePreview(); setFileStatus();
     $("#drawer").hidden = false; $("#drawerBg").hidden = false; $("#fTitle").focus();
@@ -200,7 +201,8 @@
       title: $("#fTitle").value.trim(), slug: slugify($("#fSlug").value), category: $("#fCat").value.trim(),
       tags: $("#fTags").value.split(",").map((t) => t.trim()).filter(Boolean),
       description: $("#fDesc").value.trim(), url: $("#fUrl").value.trim(), thumbnail: $("#fThumb").value.trim(),
-      published: $("#fPub").checked
+      published: $("#fPub").checked,
+      new_tab: $("#fNewTab").checked
     };
     if (!row.slug) return toast("Add a slug first.", true);
     if (pending.html || pending.thumb) {

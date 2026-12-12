@@ -18,6 +18,7 @@ create table if not exists public.games (
   thumbnail   text default '',
   plays       integer not null default 0,
   published   boolean not null default true,
+  new_tab     boolean not null default false,  -- open outside the player (sites that block embedding)
   created_at  timestamptz not null default now()
 );
 

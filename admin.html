@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css?v=2" />
-  <link rel="stylesheet" href="css/admin.css?v=2" />
+  <link rel="stylesheet" href="css/style.css?v=3" />
+  <link rel="stylesheet" href="css/admin.css?v=3" />
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
@@ -148,6 +148,7 @@
       <label class="grow">Thumbnail URL <span class="muted">(optional — auto art if blank)</span><input class="input" id="fThumb" placeholder="https://…" /></label>
       <label class="btn subtle small">Upload image<input type="file" id="fThumbFile" accept="image/*" hidden /></label>
     </div>
+    <label class="check"><input type="checkbox" id="fNewTab" /> Open in a new tab <span class="muted">(for sites that refuse to load inside the player)</span></label>
     <label class="check"><input type="checkbox" id="fPub" checked /> Published</label>
     <footer>
       <button type="button" class="btn danger" id="fDelete">Delete</button>
@@ -160,7 +161,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=2"></script>
-  <script src="js/admin.js?v=2"></script>
+  <script src="js/config.js?v=3"></script>
+  <script src="js/admin.js?v=3"></script>
 </body>
 </html>
