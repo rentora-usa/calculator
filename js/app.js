@@ -147,7 +147,7 @@
      ========================================================= */
   const state = {
     games: [], gotwSlug: null, drop: null, announcement: null,
-    q: "", cat: "All", sort: "popular", onlyFavs: false, source: "offline"
+    q: "", cat: "All", sort: "new", onlyFavs: false, source: "offline"
   };
   const store = {
     get: (k, d) => { try { return JSON.parse(localStorage.getItem("arc:" + k)) ?? d; } catch { return d; } },
@@ -291,7 +291,7 @@
     });
     const by = {
       popular: (a, b) => (b.plays || 0) - (a.plays || 0),
-      new: (a, b) => new Date(b.created_at) - new Date(a.created_at),
+      new: (a, b) => (new Date(b.created_at) - new Date(a.created_at)) || a.title.localeCompare(b.title),
       az: (a, b) => a.title.localeCompare(b.title)
     }[state.sort];
     return list.sort(by);
